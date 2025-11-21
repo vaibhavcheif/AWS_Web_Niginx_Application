@@ -64,21 +64,48 @@ sudo nano /etc/nginx/nginx.conf
 ```
 Configure the `server` block:
 ```nginx
-server {
-    listen 80;
-    server_name your-ec2-public-ip;
-    location / {
-        proxy_pass http://localhost:3000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
+user www-data;
+worker_processes auto;
+pid /run/nginx.pid;
+
+events {
+    worker_connections 768;
+}
+
+http {
+    sendfile on;
+    tcp_nopush on;
+    types_hash_max_size 2048;
+
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+
+    access_log /var/log/nginx/access.log;
+    error_log /var/log/nginx/error.log;
+
+    gzip on;
+
+    # Your server block goes INSIDE the http block
+    server {
+        listen 80;
+        server_name _;
+
+        location / {
+            proxy_pass http://localhost:3000;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
     }
+
+    include /etc/nginx/conf.d/*.conf;
 }
 ```
 Restart Nginx:
 ```sh
 sudo systemctl restart nginx
 ```
-
 ## Step 7: Enable Auto-Start (Optional)
 Use **PM2** to keep your app running:
 ```sh
@@ -87,8 +114,27 @@ pm2 start server.js
 pm2 startup
 pm2 save
 ```
+## Step 8 : Is your Node server running?
+Run on your EC2 instance:
+```sh
+ps aux | grep node
+```
+If not, start it:
+```sh
+node index.js &
+```
+1. Verify Node server is listening on port 3000
 
-## Step 8: Access Your Application
+Run:
+
+sudo netstat -tulpn | grep 3000
+
+
+You should see something like:
+
+tcp        0      0 0.0.0.0:3000           0.0.0.0:*              LISTEN      <pid>/node
+
+## Step 9: Access Your Application
 Visit `http://your-ec2-public-ip` in a browser.
 
 ## Conclusion
